@@ -1,0 +1,124 @@
+name: Build GammaOS Lite
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gammaos-lite-${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/mq65'
+    runs-on: ubicloud-standard-30-ubuntu-2404
+    timeout-minutes: 360
+    env:
+      GIT_LFS_SKIP_SMUDGE: "1"
+      GAMMAOS_NANO_NO_COMMIT: "1"
+      LC_ALL: C.UTF-8
+    steps:
+      - name: Show free disk before checkout
+        run: df -h "$GITHUB_WORKSPACE"
+
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+            git git-lfs gnupg gperf lib32ncurses-dev lib32readline-dev lib32z1-dev \
+            libgl1-mesa-dev libssl-dev libxml2-utils liblz4-tool lzop \
+            python-is-python3 rsync schedtool squashfs-tools unzip x11proto-core-dev \
+            libx11-dev xsltproc zip zlib1g-dev
+          missing=()
+          command -v gh >/dev/null || missing+=(gh)
+          command -v debugfs >/dev/null || missing+=(e2fsprogs)
+          if ((${#missing[@]})); then
+            sudo apt-get install -y --no-install-recommends "${missing[@]}"
+          fi
+
+      - name: Download LFS objects and check disk
+        run: |
+          set -euo pipefail
+          git lfs pull --exclude='.repo/**'
+          git lfs ls-files --exclude='.repo/**' | awk '$2 == "-" {missing=1; print > "/dev/stderr"} END {exit missing}'
+          df -h "$GITHUB_WORKSPACE"
+          available=$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR == 2 {print $4}')
+          if ((available < 210000000)); then
+            echo "::error::Insufficient disk space: ${available} KiB free; at least 210000000 KiB required."
+            exit 1
+          fi
+
+      - name: Build and verify system image
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/gammaos-build-start"
+          bash build.sh 2>&1 | tee "$RUNNER_TEMP/gammaos-build.log"
+          shopt -s nullglob
+          images=(out/home/build-output/lineage-*-UNOFFICIAL-arm64_bvN.img)
+          if ((${#images[@]} != 1)) || [[ ! ${images[0]} -nt "$RUNNER_TEMP/gammaos-build-start" ]]; then
+            echo "::error::Expected exactly one fresh GammaOS Lite system image."
+            exit 1
+          fi
+          image=${images[0]}
+          for path in /system/app/GammaResolution/GammaResolution.apk /system/apex/com.android.extservices.apex; do
+            if ! result=$(debugfs -R "stat $path" "$image" 2>&1) || ! grep -q '^Inode:' <<<"$result"; then
+              printf '::error::Missing %s in system image\n%s\n' "$path" "$result"
+              exit 1
+            fi
+            printf 'Verified %s in system image\n' "$path"
+          done
+          printf 'IMAGE=%s\n' "$image" >> "$GITHUB_ENV"
+
+      - name: Create draft prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          image="$GITHUB_WORKSPACE/$IMAGE"
+          mkdir -p "$RUNNER_TEMP/gammaos-release"
+          cd "$RUNNER_TEMP/gammaos-release"
+          digest=$(sha256sum "$image" | awk '{print $1}')
+          printf '%s  gammaos-mq65-system.img\n' "$digest" > SYSTEM.sha256
+          split -b 1900M -d -a 3 "$image" gammaos-mq65-system.img.part-
+          sha256sum gammaos-mq65-system.img.part-* > SHA256SUMS
+          reconstructed=$(cat gammaos-mq65-system.img.part-* | sha256sum | awk '{print $1}')
+          if [[ $digest != "$reconstructed" ]]; then
+            echo '::error::Reconstructed image SHA-256 does not match the source image.'
+            exit 1
+          fi
+          printf 'Verified reconstructed image SHA-256: %s\n' "$digest"
+          printf 'Source commit: `%s`\n\n' "$GITHUB_SHA" > RELEASE_NOTES.md
+          cat >> RELEASE_NOTES.md <<'EOF'
+          This is a GammaOS Lite system-only GSI. MQ65 vendor and boot are not built or
+          included; matching MQ65 vendor and boot partitions are required. GammaOS Nano
+          is not included.
+
+          MQ65 boot and a data-preserving 1.2 upgrade have not been tested. This is a
+          userdebug build with test keys and insecure ADB; do not use it in an untrusted
+          environment.
+
+          Review licences and redistribution rights for the included third-party apps
+          before publishing this draft.
+
+          To verify and reconstruct the system image:
+
+          ```sh
+          sha256sum -c SHA256SUMS
+          cat gammaos-mq65-system.img.part-* > gammaos-mq65-system.img
+          sha256sum -c SYSTEM.sha256
+          ```
+          EOF
+          gh release create "ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            gammaos-mq65-system.img.part-* SYSTEM.sha256 SHA256SUMS \
+            --target "$GITHUB_SHA" --draft --prerelease --notes-file RELEASE_NOTES.md

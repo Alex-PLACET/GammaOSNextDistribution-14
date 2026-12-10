@@ -82,6 +82,7 @@ import android.os.UserHandle;
 import android.os.UserManager;
 import android.provider.DeviceConfig;
 import android.provider.DeviceConfig.Properties;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.ArrayMap;
 import android.util.AtomicFile;
@@ -1029,7 +1030,20 @@ public final class GameManagerService extends IGameManagerService.Stub {
         return config.getAvailableGameModes();
     }
 
+    /**
+     * GammaOS: apps the user picked for per-app resolution scaling, kept in
+     * Settings.Global as "pkg:scale,pkg:scale". Many emulators do not declare
+     * CATEGORY_GAME, so they are treated as games here too.
+     */
+    public static final String GAMMAOS_SCALED_PACKAGES = "gammaos_scaled_packages";
+
     private boolean isPackageGame(String packageName, @UserIdInt int userId) {
+        final String scaled = Settings.Global.getString(mContext.getContentResolver(),
+                GAMMAOS_SCALED_PACKAGES);
+        if (scaled != null && packageName != null
+                && ("," + scaled).contains("," + packageName + ":")) {
+            return true;
+        }
         try {
             final ApplicationInfo applicationInfo = mPackageManager
                     .getApplicationInfoAsUser(packageName, PackageManager.MATCH_ALL, userId);

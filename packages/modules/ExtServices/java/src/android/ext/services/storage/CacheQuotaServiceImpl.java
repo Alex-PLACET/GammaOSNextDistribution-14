@@ -167,6 +167,10 @@ public class CacheQuotaServiceImpl extends CacheQuotaService {
                 final StorageVolume volume = storageVolumes.get(i);
                 if (TextUtils.equals(volume.getUuid(), uuid)) {
                     final File directory = volume.getDirectory();
+                    if (directory == null) {
+                        // Adopted storage whose emulated volume is not mounted.
+                        return 0;
+                    }
                     if (SdkLevel.isAtLeastT()) {
                         return storageManager.computeStorageCacheBytes(directory);
                     } else {

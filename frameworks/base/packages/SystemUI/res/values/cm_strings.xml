@@ -248,6 +248,7 @@
 
     <!-- Refresh rate tile -->
     <string name="quick_settings_refresh_rate_label">Refresh Rate</string>
+    <string name="quick_settings_resolution_label">Resolution</string>
 
     <!-- HDMI tiles -->
     <string name="quick_settings_hdmi_resize_label">[HDMI] Resize to external display</string>

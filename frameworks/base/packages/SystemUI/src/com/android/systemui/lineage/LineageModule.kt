@@ -46,6 +46,7 @@ import com.android.systemui.qs.tiles.GlobalBFITile;
 import com.android.systemui.qs.tiles.RG477VTile;
 import com.android.systemui.qs.tiles.GammaEQTile;
 import com.android.systemui.qs.tiles.GammaRefreshTile;
+import com.android.systemui.qs.tiles.GammaResolutionTile;
 import com.android.systemui.qs.tiles.ExternalResizeTile;
 import com.android.systemui.qs.tiles.ExternalDockingTile;
 import com.android.systemui.qs.tiles.ExternalMirrorTile;
@@ -205,6 +206,12 @@ interface LineageModule {
     @IntoMap
     @StringKey(GammaRefreshTile.TILE_SPEC)
     fun bindGammaRefreshTile(gammaRefreshTile: GammaRefreshTile): QSTileImpl<*>
+
+    /** Inject GammaResolutionTile into tileMap in QSModule */
+    @Binds
+    @IntoMap
+    @StringKey(GammaResolutionTile.TILE_SPEC)
+    fun bindGammaResolutionTile(gammaResolutionTile: GammaResolutionTile): QSTileImpl<*>
 
     /** Inject ExternalResizeTile into tileMap in QSModule */
     @Binds

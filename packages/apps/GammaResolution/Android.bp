@@ -1,0 +1,11 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_app {
+    name: "GammaResolution",
+    defaults: ["platform_app_defaults"],
+    srcs: ["java/**/*.java"],
+    certificate: "platform",
+    platform_apis: true,
+}

@@ -16,6 +16,7 @@ PRODUCT_PACKAGES += \
     ShaderControl \
     DualStackControl \
     GammaEQ \
+    GammaResolution \
     GammaScreenMapper \
     DrasticSf \
     LaunchGuardControl \
