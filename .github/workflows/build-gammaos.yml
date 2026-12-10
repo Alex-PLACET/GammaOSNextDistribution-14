@@ -66,8 +66,10 @@ jobs:
       - name: Download LFS objects and check disk
         run: |
           set -euo pipefail
-          git lfs pull --exclude='.repo/**'
-          git lfs ls-files --exclude='.repo/**' | awk '$2 == "-" {missing=1; print > "/dev/stderr"} END {exit missing}'
+          exclude='.repo/**,vendor/gapps/**,prebuilts/**/darwin*/**,prebuilts/**/windows*/**'
+          exclude+=',prebuilts/misc/common/robolectric/**,frameworks/base/cmds/incidentd/testdata/morethan96MB.txt'
+          git lfs pull --exclude="$exclude"
+          git lfs ls-files --exclude="$exclude" | awk '$2 == "-" {missing=1; print > "/dev/stderr"} END {exit missing}'
           df -h "$GITHUB_WORKSPACE"
           available=$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR == 2 {print $4}')
           if ((available < 210000000)); then
