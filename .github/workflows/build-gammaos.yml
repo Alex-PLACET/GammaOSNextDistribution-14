@@ -2,6 +2,15 @@ name: Build GammaOS Lite
 
 on:
   workflow_dispatch:
+    inputs:
+      device:
+        description: Intended model (vendor and boot are separate)
+        type: choice
+        required: true
+        default: mq65
+        options:
+          - mq65
+          - mq66
 
 permissions:
   contents: write
@@ -19,9 +28,16 @@ jobs:
       GIT_LFS_SKIP_SMUDGE: "1"
       GAMMAOS_NANO_NO_COMMIT: "1"
       LC_ALL: C.UTF-8
+      TARGET_DEVICE: ${{ inputs.device }}
     steps:
-      - name: Show free disk before checkout
-        run: df -h "$GITHUB_WORKSPACE"
+      - name: Validate model and show free disk
+        run: |
+          set -euo pipefail
+          case "$TARGET_DEVICE" in
+            mq65|mq66) echo "Building generic GammaOS Lite system image for $TARGET_DEVICE" ;;
+            *) echo "::error::Unsupported model: $TARGET_DEVICE"; exit 1 ;;
+          esac
+          df -h "$GITHUB_WORKSPACE"
 
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -88,23 +104,25 @@ jobs:
           image="$GITHUB_WORKSPACE/$IMAGE"
           mkdir -p "$RUNNER_TEMP/gammaos-release"
           cd "$RUNNER_TEMP/gammaos-release"
+          filename="gammaos-${TARGET_DEVICE}-system.img"
           digest=$(sha256sum "$image" | awk '{print $1}')
-          printf '%s  gammaos-mq65-system.img\n' "$digest" > SYSTEM.sha256
-          split -b 1900M -d -a 3 "$image" gammaos-mq65-system.img.part-
-          sha256sum gammaos-mq65-system.img.part-* > SHA256SUMS
-          reconstructed=$(cat gammaos-mq65-system.img.part-* | sha256sum | awk '{print $1}')
+          printf '%s  %s\n' "$digest" "$filename" > SYSTEM.sha256
+          split -b 1900M -d -a 3 "$image" "${filename}.part-"
+          sha256sum "${filename}".part-* > SHA256SUMS
+          reconstructed=$(cat "${filename}".part-* | sha256sum | awk '{print $1}')
           if [[ $digest != "$reconstructed" ]]; then
             echo '::error::Reconstructed image SHA-256 does not match the source image.'
             exit 1
           fi
           printf 'Verified reconstructed image SHA-256: %s\n' "$digest"
-          printf 'Source commit: `%s`\n\n' "$GITHUB_SHA" > RELEASE_NOTES.md
-          cat >> RELEASE_NOTES.md <<'EOF'
-          This is a GammaOS Lite system-only GSI. MQ65 vendor and boot are not built or
-          included; matching MQ65 vendor and boot partitions are required. GammaOS Nano
-          is not included.
+          printf 'Source commit: `%s`\nTarget model: `%s`\n\n' "$GITHUB_SHA" "$TARGET_DEVICE" > RELEASE_NOTES.md
+          cat >> RELEASE_NOTES.md <<EOF
+          This is the same GammaOS Lite generic system build for MQ65 and MQ66.
+          No vendor or boot image is built or included. Use matching vendor and boot
+          partitions for $TARGET_DEVICE; reference vendor branch: mangmiairx_$TARGET_DEVICE.
+          GammaOS Nano is not included.
 
-          MQ65 boot and a data-preserving 1.2 upgrade have not been tested. This is a
+          Device boot and a data-preserving 1.2 upgrade have not been tested. This is a
           userdebug build with test keys and insecure ADB; do not use it in an untrusted
           environment.
 
@@ -113,12 +131,12 @@ jobs:
 
           To verify and reconstruct the system image:
 
-          ```sh
+          \`\`\`sh
           sha256sum -c SHA256SUMS
-          cat gammaos-mq65-system.img.part-* > gammaos-mq65-system.img
+          cat ${filename}.part-* > ${filename}
           sha256sum -c SYSTEM.sha256
-          ```
+          \`\`\`
           EOF
           gh release create "ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
-            gammaos-mq65-system.img.part-* SYSTEM.sha256 SHA256SUMS \
+            "${filename}".part-* SYSTEM.sha256 SHA256SUMS \
             --target "$GITHUB_SHA" --draft --prerelease --notes-file RELEASE_NOTES.md
