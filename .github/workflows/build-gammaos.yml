@@ -141,4 +141,4 @@ jobs:
           EOF
           gh release create "ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
             "${filename}".part-* SYSTEM.sha256 SHA256SUMS \
-            --target "$GITHUB_SHA" --draft --prerelease --notes-file RELEASE_NOTES.md
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --prerelease --notes-file RELEASE_NOTES.md
